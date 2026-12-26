@@ -402,6 +402,7 @@ func show_home(best: int, coins: int, vehicle: Dictionary) -> void:
 	_icon_button("gear", "Settings", _page("settings"), top).name = "Gear"
 
 	# above the name, so it does not hide the vehicle
+	var city: Array = vehicle["city"]
 	if updater:
 		updater.place(_button(updater.label(), updater.tap, _screen, MARIGOLD, "", 30, 72))
 
@@ -416,6 +417,8 @@ func show_home(best: int, coins: int, vehicle: Dictionary) -> void:
 		word.add_theme_color_override("font_shadow_color", RED)
 		word.add_theme_constant_override("shadow_offset_y", 12)
 		word.add_theme_constant_override("shadow_outline_size", 30)
+	var goal := _outlined(_screen, tr("City level %d: drive %d m") % city, 32, PAPER)
+	goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_spacer(_screen)
 
 	var picker := _row(_screen, 14)

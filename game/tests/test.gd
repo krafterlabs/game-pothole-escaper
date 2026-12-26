@@ -17,9 +17,12 @@ func _initialize() -> void:
 	_test_motion()
 	_test_traffic()
 	_test_traffic(1.0)
+	_test_traffic(1.0, 1.0)
 	_test_progression()
 	_test_quality()
 	_test_update()
+	_test_swerve()
+	_test_levels()
 	for script in ["main", "track", "world", "hud"]:
 		var loaded: GDScript = load("res://scripts/%s.gd" % script)
 		check(loaded != null and loaded.can_instantiate(), "%s.gd compiles" % script)
@@ -126,11 +129,63 @@ func _test_motion() -> void:
 		body.free()
 
 # Traffic drives at its lane's pace, and whatever arrives together still leaves a lane open.
-func _test_traffic(hard := 0.0) -> void:
+# A vehicle that signals and changes lane: only into room, with time to react, and police aim at the player.
+func _test_swerve() -> void:
+	var track: Node3D = load("res://scripts/track.gd").new()
+	root.add_child(track)
+	track.swerve_chance = 1.0
+	var car: Node3D = track._place("car", Vector3(track.lane_x(0), 0, -52), track.obstacles, 0.75)
+	track._plan_swerve(car, 0)
+	check(car.get_meta("to_lane") == 1, "it picks the other lane going your way")
+	for i in 60:
+		track.advance(0.05, 20.0, Vector3(100, 0, 0), false)
+		if car.position.z > -30.0:
+			break
+	check(is_equal_approx(car.position.x, track.lane_x(1)), "and is settled there while still far off")
+	track.clear()
+	var other: Node3D = track._place("truck", Vector3(track.lane_x(1), 0, -54), track.obstacles, 0.75)
+	car = track._place("car", Vector3(track.lane_x(0), 0, -52), track.obstacles, 0.75)
+	track._plan_swerve(car, 0)
+	for i in 40:
+		track.advance(0.05, 20.0, Vector3(100, 0, 0), false)
+	check(is_equal_approx(car.position.x, track.lane_x(0)) and is_instance_valid(other), "never into a lane that is taken")
+	track.clear()
+	car = track._place("car", Vector3(track.lane_x(2), 0, -52), track.obstacles, 1.3)
+	track._plan_swerve(car, 2)
+	check(not car.has_meta("to_lane"), "oncoming traffic stays in its lane")
+	var police: Node3D = track._place("police", Vector3(track.lane_x(1), 0, -52), track.obstacles, 0.75)
+	track.player_lane = 0
+	track._plan_swerve(police, 1)
+	for i in 40:
+		track.advance(0.05, 20.0, Vector3(100, 0, 0), false)
+	check(is_equal_approx(police.position.x, track.lane_x(0)), "police move towards the player")
+	track.clear()
+	police = track._place("police", Vector3(track.lane_x(1), 0, -52), track.obstacles, 0.75)
+	track.player_lane = 1
+	track._plan_swerve(police, 1)
+	for i in 40:
+		track.advance(0.05, 20.0, Vector3(100, 0, 0), false)
+	check(is_equal_approx(police.position.x, track.lane_x(1)), "and stay put when the player is not there")
+	track.clear()
+	track._place("truck", Vector3(track.lane_x(0), 0, -64), track.obstacles, 0.75)
+	car = track._place("car", Vector3(track.lane_x(0), 0, -52), track.obstacles, 0.75)
+	track._plan_swerve(car, 0)
+	for i in 40:
+		track.advance(0.05, 20.0, Vector3(100, 0, 0), false)
+	check(is_equal_approx(car.position.x, track.lane_x(0)), "nor when something follows close in its own lane")
+	track.queue_free()
+
+func _test_levels() -> void:
+	check(Progression.level_goal(1) == 500 and Progression.level_goal(3) > Progression.level_goal(2), "each level asks for more distance")
+	check(Progression.level_hard(1) == 0.0 and Progression.level_hard(6) > 0.0 and Progression.level_hard(99) == 1.0, "and gets harder")
+
+func _test_traffic(hard := 0.0, swerve := 0.0) -> void:
 	var track: Node3D = load("res://scripts/track.gd").new()
 	root.add_child(track)
 	track.rng.seed = 3
+	track.swerve_chance = swerve
 	var far := Vector3(100, 0, 0)
+	var changed := 0
 	var next := 30.0
 	var travelled := 0.0
 	var oncoming := 0
@@ -148,10 +203,12 @@ func _test_traffic(hard := 0.0) -> void:
 				oncoming += 1
 			if Rules.OBSTACLES[kind]["top"] > 1.0 and absf(node.position.z) < Rules.OBSTACLES[kind]["half"] + 0.8:
 				blocked[roundi(node.position.x / Rules.LANE_WIDTH)] = true
+		changed += track.obstacles.filter(func(n: Node3D) -> bool: return n.has_meta("moving") and n.has_meta("to_lane")).size()
 		if blocked.size() >= Rules.LANES:
 			check(false, "traffic blocked every lane at frame %d" % frame)
 			break
 	check(oncoming > 0, "some traffic comes the other way")
+	check((changed > 0) == (swerve > 0.0), "lane changers change lane")
 	track.queue_free()
 
 func _test_rules() -> void:
@@ -256,6 +313,20 @@ func _test_progression() -> void:
 # XP, the perks it buys, what they do in a run, and what an old save becomes.
 # Help is complete, and no screen is wider than its column in any language.
 func _test_screens(game: Node) -> void:
+	game.go_home()
+	game.city_level = 1
+	game.play()
+	game.next_event = 1e9
+	var before: int = game.total_coins
+	game.distance = Progression.level_goal(1)
+	game._check_rewards()
+	game._check_rewards()
+	check(game.city_level == 2 and game.total_coins >= before + Progression.LEVEL_REWARD, "reaching the goal completes a level, once")
+	game._save()
+	var saved: Node = load("res://scripts/main.gd").new()
+	saved._load()
+	check(saved.city_level == 2, "and the level is kept")
+	saved.free()
 	game.go_home()
 	var legal := FileAccess.get_file_as_string("res://legal.txt")
 	check("[" not in legal and "Harshit Bargujar" in legal, "the terms name the publisher")
@@ -406,6 +477,8 @@ func _test_game() -> void:
 	game.total_coins = 6000
 	game.next_vehicle(1)
 	game.unlock_with_coins()
+	# a level far off, so only the distance bonus pays here
+	game.city_level = 500
 	game.play()
 	check(game.boosts.has("shield"), "the car starts with a shield")
 	game.boosts.clear()

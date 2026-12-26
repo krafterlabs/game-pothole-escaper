@@ -64,7 +64,10 @@ const DECK_HEIGHT := 1.6
 const DECK_REACH := 1.0
 const CARRIER_CHANCE := 0.1
 # anything with wheels: it drives
-const TRAFFIC: Array[String] = ["taxi", "car", "rickshaw", "erickshaw", "bike", "truck"]
+const TRAFFIC: Array[String] = ["taxi", "car", "rickshaw", "erickshaw", "bike", "truck", "police"]
+# how often a vehicle going your way signals and changes lane, early and at the hardest
+const SWERVE_CHANCE := 0.1
+const HARD_SWERVE_CHANCE := 0.45
 # How fast each lane closes on the player, against the road: two lanes drive your way, the right one comes at you.
 # A row is placed that many times farther off, so it still arrives together and a lane is always open.
 const PACE: Array[float] = [0.75, 0.75, 1.3]

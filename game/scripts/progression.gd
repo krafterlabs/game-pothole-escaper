@@ -30,6 +30,16 @@ const BONUS := 5
 const MAGNET_SECONDS := 4.0
 const NITRO_SECONDS := 1.0
 
+# City levels: drive the level's distance in one run to open the next, harder one.
+const LEVEL_REWARD := 100
+
+static func level_goal(level: int) -> int:
+	return 500 + 250 * (level - 1)
+
+# 0 at level 1, 1 from level 11 on
+static func level_hard(level: int) -> float:
+	return clampf((level - 1) / 10.0, 0.0, 1.0)
+
 # levels: all the perk levels on the vehicle driven
 static func tenths(levels: int, stage: int) -> int:
 	return mini(10 + levels + stage - 1, MAX_TENTHS)

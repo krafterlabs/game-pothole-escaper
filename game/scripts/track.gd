@@ -21,6 +21,13 @@ const SPAWN_AHEAD := 100.0
 const FIRST_ROW := 30.0
 # half the length of the player's vehicle
 const REACH := 0.8
+# a lane changer flashes from SIGNAL_AT, moves at MOVE_AT and is never started nearer than LATEST
+const SIGNAL_AT := -62.0
+const MOVE_AT := -46.0
+const LATEST := -36.0
+const SWERVE_SPEED := 4.4
+# road the player travels between a lane changer and anything else in the two lanes it touches
+const ROOM := 21.0
 
 signal obstacle_hit(node: Node3D)
 signal coin_taken
@@ -40,6 +47,8 @@ var next_row := FIRST_ROW
 var rows := 0
 var clock := 0.0
 var closed_lane := 0
+var swerve_chance := 0.0
+var player_lane := 1
 
 static func lane_x(index: int) -> float:
 	return (index - 1) * Rules.LANE_WIDTH
@@ -253,8 +262,58 @@ func spawn_row(z: float, event: String, district := "", hard := 0.0) -> Dictiona
 			Vehicles.add_headlights(node)
 		if moving and lane == Rules.ONCOMING:
 			node.rotation.y = PI
+		if moving and event in ["", "police"] and swerve_chance > 0.0 and rng.randf() < swerve_chance:
+			_plan_swerve(node, lane)
 	_place_coins(z, event, row)
 	return row
+
+# Only between the two lanes going your way, which close at the same pace. Police move only towards the player.
+func _plan_swerve(node: Node3D, lane: int) -> void:
+	var to := 1 - lane
+	var kind: String = node.get_meta("kind")
+	if lane >= Rules.ONCOMING or kind == "carrier":
+		return
+	node.set_meta("to_lane", to)
+	var lamp := Vehicles.blinker()
+	lamp.name = "lamp"
+	lamp.position = Vector3(signf(lane_x(to) - lane_x(lane)) * 0.8, 1.2, Rules.OBSTACLES[kind]["half"])
+	lamp.visible = false
+	node.add_child(lamp)
+
+# Nothing else near in either lane going your way, so the swap never forces a quick second move.
+func _room(node: Node3D, lane: int) -> bool:
+	var due: float = node.position.z / node.get_meta("pace")
+	return lane != _wanted_lane() and not _lane_has(lane, false) and not obstacles.any(func(n: Node3D) -> bool:
+		return n != node and n.get_meta("kind") != "pothole" and n.position.x < lane_x(Rules.ONCOMING) - 0.5 \
+			and absf(n.position.z / n.get_meta("pace") - due) < ROOM)
+
+func _swerve(node: Node3D, delta: float) -> void:
+	var to: int = node.get_meta("to_lane")
+	var z := node.position.z
+	var lamp: Node3D = node.get_node("lamp")
+	# police choose as they start to signal, so they go where the player is now
+	if z > SIGNAL_AT and node.get_meta("kind") == "police" and not node.has_meta("aimed"):
+		node.set_meta("aimed", true)
+		if player_lane != to:
+			node.remove_meta("to_lane")
+			return
+	lamp.visible = z > SIGNAL_AT and fmod(clock, 0.3) < 0.18
+	if z < MOVE_AT:
+		return
+	if not node.has_meta("moving"):
+		if z > LATEST or not _room(node, to):
+			node.remove_meta("to_lane")
+			lamp.visible = false
+			return
+		node.set_meta("moving", true)
+		# coins it would drive through
+		for item in items.duplicate():
+			if item.get_meta("kind") == "coin" and absf(item.position.x - lane_x(to)) < 0.1 and absf(item.position.z - z) < 5.0:
+				_remove(item, items)
+	node.position.x = move_toward(node.position.x, lane_x(to), SWERVE_SPEED * delta)
+	if node.position.x == lane_x(to):
+		node.remove_meta("to_lane")
+		lamp.visible = false
 
 # Is something still ahead in this lane that moves (or stands still)?
 func _lane_has(lane: int, moving: bool) -> bool:
@@ -344,6 +403,8 @@ func _animate(node: Node3D, kind: String, delta: float, before: float) -> void:
 		node.position.y = absf(sin(clock * 14.0)) * 0.9
 		node.rotation.z -= node.get_meta("flee") * 9.0 * delta
 		return
+	if node.has_meta("to_lane"):
+		_swerve(node, delta)
 	if kind == "gate":
 		_roll_train(node)
 	if kind in Rules.TRAFFIC:

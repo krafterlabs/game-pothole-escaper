@@ -70,6 +70,11 @@ var mileage := {}
 # vehicle -> {perk: level bought}
 var upgrades := {}
 var xp := 0
+# the city level being played for; it opens the next one when its distance is driven
+var city_level := 1
+# the level this run started on
+var run_level := 1
+var level_done := false
 # XP this run has earned so far
 var run_xp := 0
 var police: Node3D
@@ -230,6 +235,7 @@ func _load() -> void:
 			best = maxi(best, scores.top()[0]["score"])
 		upgrades = cfg.get_value("player", "upgrades", upgrades)
 		xp = cfg.get_value("player", "xp", xp)
+		city_level = cfg.get_value("player", "level", city_level)
 		# "muted" is the single switch of version 0.1
 		var muted: bool = cfg.get_value("player", "muted", false)
 		audio.music_on = cfg.get_value("player", "music", not muted)
@@ -257,6 +263,7 @@ func _save() -> bool:
 	cfg.set_value("player", "missions", tiers)
 	cfg.set_value("player", "upgrades", upgrades)
 	cfg.set_value("player", "xp", xp)
+	cfg.set_value("player", "level", city_level)
 	cfg.set_value("player", "locale", TranslationServer.get_locale().left(2))
 	# written beside the save and swapped in, so a kill mid-write loses nothing
 	var files := DirAccess.open("user://")
@@ -379,7 +386,7 @@ func _refresh() -> void:
 				"level": level, "metres": metres, "next": Vehicles.LEVEL_AT[level] if level < Vehicles.LEVEL_AT.size() else 0,
 				"gain": Vehicles.GAIN_TEXT[stats["upgrades"][level]] if level < Vehicles.LEVEL_AT.size() else "",
 				"minus": stats["minus"], "bars": Vehicles.bars(_stats()), "needs": Progression.UNLOCK[vehicle],
-					"driven": lifetime(), "done": missions_done()})
+					"driven": lifetime(), "done": missions_done(), "city": [city_level, Progression.level_goal(city_level)]})
 
 # Version, then the date and commit that scripts/build-android.sh wrote.
 func build_name() -> String:
@@ -406,6 +413,8 @@ func _reset() -> void:
 	distance = 0.0
 	run_coins = 0
 	run_xp = 0
+	run_level = city_level
+	level_done = false
 	streak = 0
 	last_rank = -1
 	grounded = true
@@ -656,7 +665,9 @@ func _physics_process(delta: float) -> void:
 			_mend(REPAIR_RATE * (1.0 + Progression.HEAL * perk_level("heal")) * delta)
 	_shake_left = maxf(_shake_left - delta, 0.0)
 	_camera.h_offset = sin(_shake_left * 90.0) * 0.3 * _shake_left
-	var hard := Rules.hardness(Rules.stage_at(day_clock))
+	var hard := maxf(Rules.hardness(Rules.stage_at(day_clock)), Progression.level_hard(run_level))
+	track.swerve_chance = lerpf(Rules.SWERVE_CHANCE, Rules.HARD_SWERVE_CHANCE, hard)
+	track.player_lane = lane
 	var speed: float = Rules.speed_at(distance, hard) * _stats()["pace"] * chase.pace()
 	if boosts.has("nitro"):
 		speed *= Rules.NITRO
@@ -825,8 +836,15 @@ func _build_sparks() -> void:
 	_sparks.initial_velocity_max = 4.0
 	add_child(_sparks)
 
-# Bonus coins along the way.
+# Bonus coins along the way, and the city level.
 func _check_rewards() -> void:
+	if not level_done and distance >= Progression.level_goal(run_level):
+		level_done = true
+		city_level = run_level + 1
+		_add_coins(Progression.LEVEL_REWARD)
+		_save()
+		hud.toast(tr("Level %d complete! +%d coins") % [run_level, Progression.LEVEL_REWARD])
+		audio.play("record")
 	if distance >= next_bonus:
 		next_bonus += BONUS_EVERY
 		var bonus := BONUS_COINS + Progression.BONUS * perk_level("bonus")
