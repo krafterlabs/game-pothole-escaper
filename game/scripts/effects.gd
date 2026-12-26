@@ -7,7 +7,31 @@ var _wreck := _burst(_chip(Vector3(0.18, 0.06, 0.13)), 30, 1.1, Vector2(3.0, 8.0
 var _planks := _burst(_chip(Vector3(0.52, 0.2, 0.07)), 14, 0.9, Vector2(4.0, 8.0),
 	[Color("ffcc00"), Color("ffcc00"), Color("17171a"), Color("7c828c")])
 
+# held for as long as nitro lasts: flames from the exhaust and wind streaks past the sides
+var _flames := _stream_of(_flame(), 40, 0.16, Vector2(3.0, 5.0), [Color("fff2b0"), Color("ff9d1c"), Color("ff4d00"), Color("4fc3ff")])
+var _streaks := _stream_of(_streak(), 30, 0.4, Vector2(45.0, 60.0), [Color(1, 1, 1, 0.5), Color(0.6, 0.85, 1.0, 0.4)])
+
 func _ready() -> void:
+	_flames.direction = Vector3(0, 0.05, 1)
+	_flames.spread = 9.0
+	_flames.gravity = Vector3.ZERO
+	_flames.local_coords = true
+	# one tongue from each side of the tail
+	_flames.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
+	_flames.emission_points = PackedVector3Array([Vector3(-0.3, 0, 0), Vector3(0.3, 0, 0)])
+	_flames.scale_amount_max = 1.1
+	var sides := PackedVector3Array()
+	for i in 40:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		sides.append(Vector3(side * randf_range(2.6, 5.5), randf_range(0.4, 4.5), randf_range(-8.0, 6.0)))
+	_streaks.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
+	_streaks.emission_points = sides
+	_streaks.direction = Vector3.BACK
+	_streaks.spread = 0.0
+	_streaks.gravity = Vector3.ZERO
+	_streaks.position = Vector3(0, 0, -6)
+	for particles in [_flames, _streaks]:
+		add_child(particles)
 	# dust hangs low, spreads sideways and is left behind
 	_dust.direction = Vector3(0, 0.25, 1)
 	_dust.spread = 85.0
@@ -17,6 +41,36 @@ func _ready() -> void:
 	_dust.color_ramp = fade
 	for particles in [_dust, _wreck, _planks]:
 		add_child(particles)
+
+func nitro(at: Vector3, on: bool) -> void:
+	_flames.position = at + Vector3(0, 0.55, 1.2)
+	_flames.emitting = on
+	_streaks.emitting = on
+
+func boosting() -> bool:
+	return _flames.emitting
+
+static func _flame() -> Mesh:
+	var flame := SphereMesh.new()
+	flame.radius = 0.12
+	flame.height = 0.46
+	flame.radial_segments = 6
+	flame.rings = 3
+	flame.material = _material(true)
+	return flame
+
+static func _streak() -> Mesh:
+	var streak := BoxMesh.new()
+	streak.size = Vector3(0.03, 0.03, 2.6)
+	streak.material = _material(true)
+	return streak
+
+static func _stream_of(mesh: Mesh, amount: int, lifetime: float, speed: Vector2, colours: Array) -> CPUParticles3D:
+	var particles := _burst(mesh, amount, lifetime, speed, colours)
+	particles.one_shot = false
+	particles.explosiveness = 0.0
+	particles.angle_max = 0.0
+	return particles
 
 func dust(at: Vector3) -> void:
 	_fire(_dust, at + Vector3(0, 0.2, 1.3))

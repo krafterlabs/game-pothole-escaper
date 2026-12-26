@@ -86,6 +86,37 @@ def polygon(points, z, material):
     return finish(o, material)
 
 
+def slab(points, depth, material, bevel=0.0, y=0.0):
+    """An outline [(x, z), ...] facing the camera, given thickness."""
+    n = len(points)
+    verts = [(x, y + side * depth / 2, z) for side in (-1, 1) for x, z in points]
+    faces = [list(range(n)), list(range(n, 2 * n))]
+    faces += [[i, (i + 1) % n, (i + 1) % n + n, i + n] for i in range(n)]
+    return modelkit.add_mesh("slab", verts, faces, material, bevel)
+
+
+def arc(radius, start, end, steps, cz=0.0):
+    angles = [math.radians(start + (end - start) * i / steps) for i in range(steps + 1)]
+    return [(radius * math.cos(a), cz + radius * math.sin(a)) for a in angles]
+
+
+def star(outer, inner):
+    return [((outer if i % 2 == 0 else inner) * math.sin(i * math.pi / 5),
+             (outer if i % 2 == 0 else inner) * math.cos(i * math.pi / 5)) for i in range(10)]
+
+
+def disc(x, y, z, radius):
+    """A struck coin: face, raised rim and a star on both sides."""
+    face = (math.pi / 2, 0, 0)
+    cyl(radius, 0.09, (x, y, z), mat("ffc81e", 0.4, 0.15), 24, face, bevel=0.015)
+    bpy.ops.mesh.primitive_torus_add(major_radius=radius * 0.93, minor_radius=radius * 0.1,
+                                     major_segments=24, minor_segments=6, location=(x, y, z), rotation=face)
+    finish(bpy.context.object, mat("ffdb4d", 0.3, 0.4, 1.1))
+    for side in (-1, 1):
+        points = [(x + px, z + pz) for px, pz in star(radius * 0.55, radius * 0.23)]
+        slab(points, 0.03, mat("ffe58a", 0.2, 0.6, 1.1), y=y + side * 0.055)
+
+
 def wheel(x, y, radius, width):
     side = (0, math.pi / 2, 0)
     cyl(radius, width, (x, y, radius), mat("15151a", 0.95), rot=side, bevel=0.07)
@@ -142,11 +173,7 @@ def pothole():
 
 
 def coin():
-    # a fat bright coin that reads at a distance
-    face = (math.pi / 2, 0, 0)
-    cyl(0.4, 0.12, (0, 0, 0), mat("ffc21c", 0.3, 0.5, 0.7), 20, face, bevel=0.03)
-    ring(0.34, 0.05, (0, 0, 0), mat("ff9d00", 0.3, 0.6, 0.6), face)
-    box((0.11, 0.17, 0.38), (0, 0, 0), mat("fff6c8", 0.3, 0.2, 1.3), 0.03)
+    disc(0, 0, 0, 0.42)
 
 
 def stall():
@@ -248,36 +275,48 @@ def wagon():
     box((0.22, 0.25, 0.14), (1.1, 0, 0.6), steel, 0.02)
 
 
+# a glow below 1 is imported as 1 (the strength moves into the glow colour, which look.gd does not read)
 def pickup(colour, shape):
-    glow = mat(colour, 0.2, 0.3, 1.4)
-    ring(0.5, 0.05, (0, 0, 0), mat("fff8e7", 0.2, 0.0, 0.8), (math.pi / 2, 0, 0))
-    shape(glow)
+    ring(0.56, 0.028, (0, 0, 0), mat(colour, 0.2, 0.3, 0.7), (math.pi / 2, 0, 0))
+    for k in range(4):
+        a = math.pi / 4 + k * math.pi / 2
+        ball(0.055, (0.56 * math.cos(a), 0, 0.56 * math.sin(a)), mat("fff8e7", 0.2, 0.0, 0.5), 1)
+    shape(mat(colour, 0.18, 0.55, 0.3))
 
 
 def magnet_shape(m):
-    for x in (-0.18, 0.18):
-        box((0.14, 0.14, 0.38), (x, 0, 0.04), m, 0.03)
-        box((0.14, 0.15, 0.12), (x, 0, 0.27), mat("e9ecef", 0.2, 0.9), 0.02)
-    box((0.5, 0.14, 0.14), (0, 0, -0.18), m, 0.05)
+    steel = mat("dfe3e8", 0.18, 0.95)
+    horseshoe = arc(0.33, 0, 180, 14, 0.02) + [(-0.33, -0.18), (-0.14, -0.18)] + arc(0.14, 180, 0, 10, 0.02) + [(0.14, -0.18), (0.33, -0.18)]
+    slab(horseshoe, 0.18, m, 0.035)
+    for x in (-0.235, 0.235):
+        box((0.19, 0.18, 0.14), (x, 0, -0.255), steel, 0.03)
+    for x, z, t in ((-0.3, -0.42, 30), (0.0, -0.43, 0), (0.3, -0.42, -30)):
+        box((0.035, 0.035, 0.11), (x, 0, z), mat("bfe9ff", 0.2, 0.0, 0.9), 0.0, (0, math.radians(t), 0))
 
 
 def shield_shape(m):
-    cyl(0.3, 0.12, (0, 0, 0.04), m, 6, (math.pi / 2, 0, 0), bevel=0.04)
+    outline = [(-0.32, 0.3), (0, 0.38), (0.32, 0.3), (0.3, -0.02), (0.18, -0.25), (0, -0.38), (-0.18, -0.25), (-0.3, -0.02)]
+    slab(outline, 0.1, mat("e9eef5", 0.18, 0.95), 0.03)
+    slab([(x * 0.78, z * 0.78 + 0.01) for x, z in outline], 0.15, m, 0.03)
+    slab(star(0.14, 0.06), 0.2, mat("fff8e7", 0.2, 0.3, 0.6))
 
 
 def bolt_shape(m):
-    box((0.18, 0.12, 0.42), (0.07, 0, 0.14), m, 0.02, (0, math.radians(32), 0))
-    box((0.18, 0.12, 0.42), (-0.07, 0, -0.14), m, 0.02, (0, math.radians(32), 0))
+    bolt = [(0.06, 0.42), (-0.24, -0.05), (-0.03, -0.05), (-0.09, -0.42), (0.25, 0.09), (0.03, 0.09), (0.19, 0.42)]
+    slab([(x * 1.1, z * 1.05) for x, z in bolt], 0.09, mat("c25a00", 0.3, 0.6), 0.015)
+    slab(bolt, 0.16, m, 0.035)
 
 
 def double_shape(m):
-    for x, z in ((-0.11, 0.08), (0.11, -0.08)):
-        cyl(0.22, 0.09, (x, x * 0.3, z), m, 20, (math.pi / 2, 0, 0), bevel=0.02)
+    disc(-0.12, 0.06, 0.09, 0.24)
+    disc(0.12, -0.08, -0.09, 0.24)
 
 
 def hop_shape(m):
-    for z in (-0.2, 0.0, 0.2):
-        ring(0.2, 0.045, (0, 0, z), m)
+    for z in (0.02, 0.24):
+        slab([(-0.27, z - 0.04), (0, z + 0.17), (0.27, z - 0.04), (0.27, z - 0.17), (0, z + 0.04), (-0.27, z - 0.17)], 0.12, m, 0.025)
+    for z, r in ((-0.24, 0.17), (-0.33, 0.17), (-0.42, 0.17)):
+        ring(r, 0.028, (0, 0, z), mat("dfe3e8", 0.18, 0.95))
 
 
 def shack():

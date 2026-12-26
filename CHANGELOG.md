@@ -2,6 +2,13 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com) and versions follow [SemVer](https://semver.org).
 
+## [Unreleased]
+
+### Changed
+
+- Nitro shows exhaust flames and wind streaks, widens the view and roars.
+- New models for coins and boosters, and calmer glow at night.
+
 ## [0.7.0] - 2026-12-26
 
 **Uninstall the old version first.** Each release is still signed with a new temporary key, so it will not install over an older version, and uninstalling loses your scores. This is a test build: the smaller engine has not been tried on a phone.

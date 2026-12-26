@@ -428,6 +428,7 @@ func _reset() -> void:
 		_smoke.emitting = false
 	safe_left = 0.0
 	_horn_left = 0.0
+	effects.nitro(Vector3.ZERO, false)
 	next_bonus = BONUS_EVERY / 2
 	car.position = Vector3.ZERO
 	_right_car()
@@ -464,6 +465,8 @@ func play() -> void:
 	for start: Array in [["magnet", Progression.MAGNET_SECONDS], ["nitro", Progression.NITRO_SECONDS]]:
 		if perk_level(start[0]):
 			boosts.start(start[0], start[1] * perk_level(start[0]) / Rules.BOOSTS[start[0]])
+			if start[0] == "nitro":
+				audio.play("nitro")
 	chase.start()
 	police.position.z = POLICE_CLOSE_Z
 	police.visible = true
@@ -683,6 +686,7 @@ func _physics_process(delta: float) -> void:
 		if "carrier" in row.values():
 			track.next_row += Rules.CARRIER_GAP
 	track.advance(delta, speed, car.position, boosts.has("magnet"), _stats()["width"])
+	effects.nitro(car.position, boosts.has("nitro"))
 	Vehicles.roll_wheels(car, speed * delta)
 	_honk(delta)
 	_follow(delta, speed)
@@ -753,7 +757,8 @@ func _follow(delta: float, speed: float) -> void:
 	var ease_in := 1.0 - exp(-8.0 * delta)
 	_camera.position = _camera.position.lerp(CAMERA_AT + Vector3(car.position.x * 0.35, height * 0.55, 0), ease_in)
 	var pace := inverse_lerp(Rules.START_SPEED, Rules.MAX_SPEED, speed)
-	_camera.fov = lerpf(_camera.fov, 42.0 + 6.0 * clampf(pace, 0.0, 1.4), ease_in * 0.4)
+	var kick := 12.0 if boosts.has("nitro") else 0.0
+	_camera.fov = lerpf(_camera.fov, 42.0 + 6.0 * clampf(pace, 0.0, 1.4) + kick, ease_in * (1.0 if kick else 0.4))
 
 # The wreck jumps, slews round and rolls onto its side; the camera is punched in and shakes.
 func _tumble(delta: float) -> void:
@@ -921,6 +926,9 @@ func _on_boost(kind: String) -> void:
 		return
 	boosts.start(kind, (1.5 if vehicle == "E-rickshaw" else 1.0) * (1.0 + Progression.BOOST * perk_level("boost")))
 	audio.play("power")
+	if kind == "nitro":
+		audio.play("nitro")
+		_shake_left = 0.5
 	hud.toast({"magnet": "Magnet", "shield": "Shield", "nitro": "Nitro", "double": "Double coins", "autohop": "Auto hop"}[kind])
 
 func _on_signal() -> void:
@@ -1036,6 +1044,7 @@ func crash(kind := "truck") -> void:
 	_stop_blinking()
 	_before = {"xp": xp, "mileage": mileage.get(vehicle, 0), "best": best, "boards": scores.boards.duplicate()}
 	_crash_fov = _camera.fov
+	effects.nitro(car.position, false)
 	effects.wreck(car.position)
 	_start_smoke()
 	var record := _record_run()

@@ -145,6 +145,11 @@ def sounds():
     save("siren", np.sin(2 * np.pi * np.cumsum(760 + 260 * np.sin(2 * np.pi * 1.25 * x)) / RATE) * np.minimum(1, (1.6 - x) * 8), 0.35)
     x = t(0.5)
     save("power", mix(0.6, [(i * 0.07, tone(f, 0.3, 10), 1) for i, f in enumerate((523, 659, 784, 1047, 1319))]), 0.55)
+    # a roar that climbs, then tails off
+    x = t(1.4)
+    swell = np.minimum(1, x * 12) * np.exp(-1.6 * x)
+    roar = noise(len(x), 6) * 2.5 + np.sin(2 * np.pi * (70 * x + 90 * x * x)) + 0.4 * np.sin(2 * np.pi * (140 * x + 180 * x * x))
+    save("nitro", roar * swell, 0.75)
     x = t(0.5)
     save("shield", noise(len(x), 2) * np.exp(-9 * x) + tone(620, 0.5, 8), 0.6)
     save("bell", mix(1.0, [(0, tone(880, 1.0, 4), 1), (0, tone(1760, 0.6, 7), 0.4), (0.25, tone(660, 0.7, 4), 1)]), 0.5)

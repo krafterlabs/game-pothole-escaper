@@ -257,6 +257,15 @@ func _test_progression() -> void:
 # Help is complete, and no screen is wider than its column in any language.
 func _test_screens(game: Node) -> void:
 	game.go_home()
+	game.play()
+	game.next_event = 1e9
+	game._on_boost("nitro")
+	game._physics_process(0.05)
+	check(game.effects.boosting(), "nitro shows flames and wind")
+	game.boosts.clear()
+	game._physics_process(0.05)
+	check(not game.effects.boosting(), "and they stop with it")
+	game.go_home()
 	var legal := FileAccess.get_file_as_string("res://legal.txt")
 	check("[" not in legal and "Harshit Bargujar" in legal, "the terms name the publisher")
 	game.open_page("settings")

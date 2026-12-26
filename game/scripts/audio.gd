@@ -1,7 +1,7 @@
 extends Node
 
 const NAMES: Array[String] = ["engine", "music", "city", "night", "rain", "coin", "jump", "land", "swerve", "crash", "splash",
-	"horn", "click", "record", "siren", "power", "shield", "bell"]
+	"horn", "click", "record", "siren", "power", "nitro", "shield", "bell"]
 const LOOPS: Array[String] = ["engine", "music", "city", "night", "rain"]
 # vehicles that do not putter like the auto
 const ENGINES := {"E-rickshaw": "engine_e_rickshaw", "Car": "engine_car", "Bike": "engine_bike"}
